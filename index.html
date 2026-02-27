@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beyond The Page — AI 文本分析系統</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --forest: #2d5a3f;
+  --forest-light: #4a7c59;
+  --forest-bg: #e8f0e9;
+  --sage: #8faa90;
+  --warm: #f5f5f0;
+  --cream: #fafaf7;
+  --terracotta: #e76f51;
+  --ocean: #457b9d;
+  --gold: #8b6914;
+  --text: #1a1a1a;
+  --text-secondary: #555;
+  --text-muted: #888;
+  --border: #e0e0da;
+  --radius: 14px;
+  --shadow-sm: 0 2px 8px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 20px rgba(0,0,0,0.07);
+  --shadow-lg: 0 8px 40px rgba(0,0,0,0.1);
+  --font-serif: 'Noto Serif TC', Georgia, 'Times New Roman', serif;
+}
+
+body {
+  font-family: var(--font-serif);
+  background: var(--cream);
+  color: var(--text);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── NAV ─── */
+.nav {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 28px;
+  background: rgba(255,255,255,0.85);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(0,0,0,0.06);
+}
+.nav-logo {
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  text-decoration: none; color: var(--text);
+}
+.nav-logo-icon {
+  width: 34px; height: 34px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--forest-light), var(--forest));
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 16px; font-weight: 800;
+}
+.nav-logo span { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+.nav-links { display: flex; gap: 4px; align-items: center; }
+.nav-link {
+  padding: 7px 15px; border-radius: 22px; border: none;
+  background: transparent; color: var(--text-secondary);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+  font-family: var(--font-serif); transition: all 0.2s;
+}
+.nav-link:hover { background: var(--forest-bg); color: var(--forest); }
+.nav-link.active { background: var(--forest); color: #fff; }
+.nav-link.settings-btn {
+  border: 1px solid var(--border); background: #fff; margin-left: 8px;
+}
+.nav-link.settings-btn.active { background: var(--forest); color: #fff; border-color: var(--forest); }
+.token-dot { color: var(--terracotta); margin-left: 4px; font-size: 10px; }
+
+@media (max-width: 860px) {
+  .nav { padding: 10px 16px; flex-wrap: wrap; gap: 8px; }
+  .nav-links { overflow-x: auto; gap: 2px; }
+  .nav-link { font-size: 12px; padding: 6px 10px; white-space: nowrap; }
+}
+
+/* ─── PAGE SHELL ─── */
+.page { display: none; min-height: calc(100vh - 58px); }
+.page.active { display: block; }
+.page-shell {
+  min-height: calc(100vh - 58px);
+  background: linear-gradient(180deg, var(--forest-bg) 0%, var(--warm) 35%, var(--cream) 100%);
+  padding: 40px 0 60px;
+}
+.page-container { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+.page-header { margin-bottom: 32px; }
+.page-title {
+  font-size: 30px; font-weight: 800; color: var(--text);
+  letter-spacing: -0.5px;
+}
+.page-subtitle { color: var(--text-secondary); margin-top: 6px; font-size: 15px; }
+
+/* ─── COMPONENTS ─── */
+.card {
+  background: #fff; border-radius: 16px; padding: 24px;
+  border: 1px solid rgba(0,0,0,0.05);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 16px;
+}
+.card-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+
+.btn {
+  padding: 10px 24px; border-radius: 10px; font-size: 14px; font-weight: 600;
+  cursor: pointer; font-family: var(--font-serif); transition: all 0.2s;
+  border: none; display: inline-flex; align-items: center; gap: 6px;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--forest); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #245332; }
+.btn-secondary { background: #fff; color: var(--forest); border: 1.5px solid var(--forest); }
+.btn-secondary:hover:not(:disabled) { background: var(--forest-bg); }
+.btn-danger { background: var(--terracotta); color: #fff; }
+
+.textarea {
+  width: 100%; padding: 14px 16px; border-radius: 12px;
+  border: 1.5px solid #d4ddd6; background: #fafcfa;
+  font-size: 14px; line-height: 1.8; resize: vertical;
+  font-family: var(--font-serif); outline: none; transition: border-color 0.2s;
+}
+.textarea:focus { border-color: var(--forest-light); }
+
+.input {
+  width: 100%; padding: 12px 16px; border-radius: 10px;
+  border: 1.5px solid #d4ddd6; font-size: 14px; outline: none;
+  font-family: var(--font-serif); transition: border-color 0.2s;
+}
+.input:focus { border-color: var(--forest-light); }
+
+.chip-group { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  padding: 8px 18px; border-radius: 8px; cursor: pointer;
+  border: 1.5px solid var(--border); background: #fff;
+  font-size: 13px; font-weight: 600; font-family: var(--font-serif);
+  transition: all 0.2s; color: var(--text-secondary);
+}
+.chip.active { border-color: var(--forest); background: var(--forest-bg); color: var(--forest); }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+
+@media (max-width: 640px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
+
+/* Selection cards */
+.select-card {
+  padding: 16px 18px; border-radius: var(--radius); cursor: pointer;
+  background: #fff; border: 1px solid var(--border);
+  transition: all 0.25s; text-align: left;
+}
+.select-card:hover { border-color: var(--sage); transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.select-card.active { background: var(--forest); color: #fff; border-color: var(--forest); }
+.select-card.active .sc-desc { color: rgba(255,255,255,0.75); }
+.sc-icon { font-size: 22px; margin-bottom: 6px; }
+.sc-label { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+.sc-desc { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+
+/* Big select card */
+.big-card {
+  flex: 1; padding: 22px 18px; border-radius: 16px; cursor: pointer;
+  background: #fff; border: 1px solid var(--border); text-align: center;
+  transition: all 0.25s;
+}
+.big-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+.big-card.active { background: var(--forest); color: #fff; border-color: var(--forest); }
+.big-card .bc-icon { font-size: 30px; margin-bottom: 8px; }
+.big-card .bc-label { font-weight: 700; font-size: 15px; }
+
+/* Loading dots */
+.loading { display: flex; gap: 6px; padding: 24px; justify-content: center; }
+.loading-dot {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--forest-light);
+  animation: ldpulse 1.2s ease-in-out infinite;
+}
+.loading-dot:nth-child(2) { animation-delay: 0.2s; }
+.loading-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes ldpulse { 0%,80%,100% { opacity:0.3; transform:scale(0.8); } 40% { opacity:1; transform:scale(1.1); } }
+
+/* Result */
+.result-card {
+  background: #fff; border-radius: 16px; padding: 24px;
+  border: 1px solid rgba(45,90,63,0.1); box-shadow: 0 2px 12px rgba(45,90,63,0.05);
+  margin-top: 24px;
+}
+.result-title { font-size: 16px; font-weight: 700; color: var(--forest); margin-bottom: 12px; }
+.result-body { font-size: 14px; line-height: 1.9; color: #333; white-space: pre-wrap; }
+
+/* Upload zone */
+.upload-zone {
+  border: 2px dashed #b5c9b8; border-radius: 16px; padding: 40px 32px;
+  text-align: center; background: #f5f9f6; cursor: pointer; transition: all 0.2s;
+}
+.upload-zone:hover { border-color: var(--forest-light); background: var(--forest-bg); }
+.upload-icon { font-size: 42px; margin-bottom: 10px; }
+.upload-text { font-size: 16px; color: var(--forest); font-weight: 600; }
+.upload-hint { font-size: 13px; color: var(--text-muted); margin-top: 6px; }
+.file-tags { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+.file-tag {
+  padding: 4px 12px; border-radius: 12px; background: var(--forest);
+  color: #fff; font-size: 12px;
+}
+
+/* Chat */
+.chat-box {
+  background: #fff; border-radius: 16px; border: 1px solid var(--border);
+  min-height: 320px; max-height: 480px; overflow-y: auto; padding: 20px;
+  margin-bottom: 14px;
+}
+.chat-empty { text-align: center; color: #ccc; padding: 80px 20px; font-size: 14px; }
+.chat-msg { display: flex; margin-bottom: 12px; }
+.chat-msg.user { justify-content: flex-end; }
+.chat-msg.ai { justify-content: flex-start; }
+.chat-bubble {
+  max-width: 75%; padding: 12px 16px; border-radius: 14px;
+  font-size: 14px; line-height: 1.8; white-space: pre-wrap;
+}
+.chat-msg.user .chat-bubble { background: var(--forest); color: #fff; }
+.chat-msg.ai .chat-bubble { background: var(--warm); color: #333; }
+.chat-persona { font-size: 11px; font-weight: 700; margin-bottom: 4px; }
+.chat-input-row { display: flex; gap: 10px; }
+.chat-input {
+  flex: 1; padding: 12px 16px; border-radius: 12px;
+  border: 1.5px solid #d4ddd6; font-size: 14px; outline: none;
+  font-family: var(--font-serif);
+}
+.chat-input:focus { border-color: var(--forest-light); }
+.quick-prompts { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.quick-prompt {
+  padding: 6px 14px; border-radius: 20px; border: 1px solid #d4ddd6;
+  background: #f5f9f6; font-size: 12px; cursor: pointer;
+  font-family: var(--font-serif); color: var(--forest); transition: all 0.15s;
+}
+.quick-prompt:hover { background: var(--forest-bg); border-color: var(--forest-light); }
+
+/* ─── HOME ─── */
+.hero {
+  background: linear-gradient(135deg, #d4ddd6 0%, #e8f0e9 50%, #f0ede4 100%);
+  padding: 80px 24px; text-align: center; position: relative; overflow: hidden;
+}
+.hero::before {
+  content: ''; position: absolute; top: -80px; right: -80px;
+  width: 340px; height: 340px; border-radius: 50%;
+  background: rgba(45,90,63,0.06);
+}
+.hero::after {
+  content: ''; position: absolute; bottom: -50px; left: -50px;
+  width: 220px; height: 220px; border-radius: 50%;
+  background: rgba(69,123,157,0.05);
+}
+.hero-title {
+  font-size: 52px; font-weight: 900; color: var(--text);
+  letter-spacing: -1.5px; position: relative; z-index: 1;
+}
+.hero-sub {
+  font-size: 18px; color: var(--text-secondary); margin-top: 12px;
+  position: relative; z-index: 1;
+}
+.hero .btn { margin-top: 28px; position: relative; z-index: 1; padding: 12px 32px; font-size: 15px; }
+
+.upload-section {
+  max-width: 800px; margin: -40px auto 0; padding: 0 24px;
+  position: relative; z-index: 10;
+}
+.upload-card {
+  background: #fff; border-radius: 20px; padding: 32px;
+  box-shadow: var(--shadow-lg);
+}
+.upload-card h2 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+.upload-card .hint { color: var(--text-muted); font-size: 14px; margin-bottom: 20px; }
+
+.features-section {
+  max-width: 960px; margin: 60px auto; padding: 0 24px;
+}
+.features-section h2 { text-align: center; font-size: 28px; font-weight: 800; margin-bottom: 6px; }
+.features-section .hint { text-align: center; color: var(--text-muted); margin-bottom: 36px; }
+.feature-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;
+}
+.feature-card {
+  background: #fff; border-radius: 16px; padding: 28px 24px;
+  border: 1px solid var(--border); cursor: pointer;
+  transition: all 0.25s; position: relative;
+}
+.feature-card:hover { transform: translateY(-4px); box-shadow: 0 12px 32px rgba(45,90,63,0.1); }
+.feature-card .fc-icon { font-size: 28px; margin-bottom: 10px; }
+.feature-card h3 { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.feature-card p { font-size: 13px; color: #777; line-height: 1.7; }
+
+footer {
+  text-align: center; padding: 40px 24px;
+  border-top: 1px solid #eee; color: #aaa; font-size: 13px;
+}
+
+/* ─── PERSPECTIVE CARDS (dialogue) ─── */
+.persp-card {
+  flex: 1; padding: 24px 20px; border-radius: 16px; cursor: pointer;
+  background: #fff; border: 1px solid var(--border); text-align: center;
+  transition: all 0.25s;
+}
+.persp-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+.persp-card .persp-char { font-size: 38px; font-weight: 900; margin-bottom: 8px; }
+.persp-card .persp-desc { font-size: 12px; opacity: 0.8; line-height: 1.5; }
+
+/* Persona buttons */
+.persona-btn {
+  flex: 1; padding: 14px 12px; border-radius: 12px; cursor: pointer;
+  background: #fff; border: 1px solid var(--border); text-align: center;
+  font-family: var(--font-serif); transition: all 0.2s;
+}
+.persona-btn.active { border-width: 2px; }
+.persona-icon { font-size: 24px; }
+.persona-name { font-weight: 700; font-size: 14px; }
+.persona-trust { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+/* Settings */
+.settings-card {
+  background: #fff; border-radius: 20px; padding: 32px;
+  border: 1px solid var(--border); max-width: 620px; margin-bottom: 20px;
+}
+.settings-card h3 { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.settings-card .desc { color: var(--text-muted); font-size: 13px; margin-bottom: 16px; line-height: 1.7; }
+.settings-card code {
+  background: #f0f0ec; padding: 2px 7px; border-radius: 4px; font-size: 12px;
+}
+.token-input {
+  width: 100%; padding: 12px 16px; border-radius: 10px;
+  border: 1.5px solid #d4ddd6; font-size: 14px; outline: none;
+  font-family: 'Courier New', monospace; margin-bottom: 16px;
+}
+.token-input:focus { border-color: var(--forest-light); }
+.btn-row { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+.test-result {
+  padding: 14px; border-radius: 10px; font-size: 13px; line-height: 1.6;
+}
+.test-result.success { background: #e8f5e9; color: #2e7d32; }
+.test-result.error { background: #fce4ec; color: #c62828; }
+
+.text-loaded {
+  margin-top: 16px; padding: 16px; background: #f5f9f6;
+  border-radius: 12px; max-height: 200px; overflow: auto;
+}
+.text-loaded .label { font-size: 12px; color: var(--forest); font-weight: 600; margin-bottom: 6px; }
+.text-loaded .preview { font-size: 13px; color: #666; white-space: pre-wrap; }
+
+/* Fade-in animation */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-in { animation: fadeUp 0.4s ease-out; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #aaa; }
+
+/* Prompt Editor */
+.prompt-tabs {
+  display: flex; gap: 4px; margin-bottom: 16px;
+  border-bottom: 2px solid var(--border); padding-bottom: 0;
+  overflow-x: auto;
+}
+.prompt-tab {
+  padding: 9px 16px; border: none; background: transparent;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  font-family: var(--font-serif); color: var(--text-muted);
+  border-bottom: 2.5px solid transparent; margin-bottom: -2px;
+  transition: all 0.2s; white-space: nowrap;
+}
+.prompt-tab:hover { color: var(--forest); }
+.prompt-tab.active { color: var(--forest); border-bottom-color: var(--forest); }
+.prompt-panel { display: none; }
+.prompt-panel.active { display: block; }
+.prompt-sub-tabs {
+  display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap;
+}
+.prompt-sub-tab {
+  padding: 5px 13px; border-radius: 16px;
+  border: 1px solid var(--border); background: #fff;
+  font-size: 12px; font-weight: 500; cursor: pointer;
+  font-family: var(--font-serif); color: var(--text-secondary);
+  transition: all 0.15s;
+}
+.prompt-sub-tab:hover { border-color: var(--sage); }
+.prompt-sub-tab.active { background: var(--forest); color: #fff; border-color: var(--forest); }
+.prompt-label {
+  display: block; font-size: 13px; font-weight: 600;
+  color: var(--text-secondary); margin-bottom: 6px;
+}
+.prompt-editor {
+  font-size: 13px !important; line-height: 1.7 !important;
+  font-family: 'Courier New', monospace !important;
+  background: #fafaf7 !important; min-height: 120px;
+}
+.prompt-meta { margin-top: 8px; }
+.prompt-var-hint { font-size: 12px; color: var(--text-muted); }
+.prompt-var-hint code { font-size: 11px; }
+</style>
+</head>
+<body>
+
+<!-- ═══ NAVIGATION ═══ -->
+<nav class="nav" id="mainNav">
+  <a class="nav-logo" onclick="navigate('home')">
+    <div class="nav-logo-icon">B</div>
+    <span>Beyond The Page</span>
+  </a>
+  <div class="nav-links">
+    <button class="nav-link" data-page="semantic" onclick="navigate('semantic')">🔍 語意挖掘</button>
+    <button class="nav-link" data-page="structure" onclick="navigate('structure')">🧩 結構化分析</button>
+    <button class="nav-link" data-page="dialogue" onclick="navigate('dialogue')">💬 對話式探索</button>
+    <button class="nav-link" data-page="compare" onclick="navigate('compare')">◆ 跨文本比較</button>
+    <button class="nav-link" data-page="report" onclick="navigate('report')">📊 洞察報告</button>
+    <button class="nav-link settings-btn" data-page="settings" onclick="navigate('settings')">
+      ⚙️ 設定<span class="token-dot" id="tokenDot">●</span>
+    </button>
+  </div>
+</nav>
+
+<!-- ═══ HOME PAGE ═══ -->
+<div class="page active" id="page-home">
+  <div class="hero">
+    <h1 class="hero-title">Beyond The Page</h1>
+    <p class="hero-sub">AI 文本分析工具 — 閱讀，不只是看過，更是深度的對話</p>
+    <button class="btn btn-primary" onclick="navigate('settings')" style="margin-top:28px;padding:12px 32px;font-size:15px;">開始使用 →</button>
+  </div>
+
+  <div class="upload-section">
+    <div class="upload-card">
+      <h2>📄 文件上傳區</h2>
+      <p class="hint">上傳文本後即可開始分析</p>
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()"
+           ondragover="event.preventDefault();this.style.borderColor='var(--forest-light)'"
+           ondragleave="this.style.borderColor='#b5c9b8'"
+           ondrop="handleDrop(event)">
+        <div class="upload-icon">☁️</div>
+        <p class="upload-text">拖放檔案至此或點擊上傳</p>
+        <p class="upload-hint">支援 TXT、MD、CSV</p>
+        <div class="file-tags" id="fileTags"></div>
+      </div>
+      <input type="file" id="fileInput" multiple accept=".txt,.md,.csv" style="display:none" onchange="handleFileSelect(event)">
+
+      <div id="pasteArea" style="margin-top:16px;">
+        <p style="font-size:13px;color:#999;margin-bottom:8px;">或直接貼上文本：</p>
+        <textarea class="textarea" id="mainTextInput" rows="4" placeholder="在此貼上要分析的文本內容…" oninput="updateUploadedText()"></textarea>
+      </div>
+
+      <div class="text-loaded" id="textLoaded" style="display:none;">
+        <div class="label" id="textLoadedLabel">✓ 已載入文本</div>
+        <div class="preview" id="textLoadedPreview"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="features-section">
+    <h2>功能介紹</h2>
+    <p class="hint">六大模組，從探索到洞察</p>
+    <div class="feature-grid">
+      <div class="feature-card" onclick="navigate('semantic')">
+        <div class="fc-icon">🔍</div>
+        <h3>語意挖掘</h3>
+        <p>核心主題、情緒層次、文化背景剖析，從表面到深層意義</p>
+      </div>
+      <div class="feature-card" onclick="navigate('structure')">
+        <div class="fc-icon">🧩</div>
+        <h3>結構化分析</h3>
+        <p>人物關係圖、時間軸、關鍵字雲，一眼掌握文本結構</p>
+      </div>
+      <div class="feature-card" onclick="navigate('dialogue')">
+        <div class="fc-icon">💬</div>
+        <h3>對話式探索</h3>
+        <p>文、史、哲多角度 AI 對談，激發深度思考</p>
+      </div>
+      <div class="feature-card" onclick="navigate('compare')">
+        <div class="fc-icon">◆</div>
+        <h3>跨文本比較</h3>
+        <p>語義對齊、跨文本搜尋、引用與註腳生成</p>
+      </div>
+      <div class="feature-card" onclick="navigate('report')">
+        <div class="fc-icon">📊</div>
+        <h3>洞察報告</h3>
+        <p>分析報告與筆記整理，個人化學習軌跡</p>
+      </div>
+      <div class="feature-card" onclick="navigate('settings')">
+        <div class="fc-icon">⚙️</div>
+        <h3>後台設定</h3>
+        <p>API Token 管理、系統偏好設定</p>
+      </div>
+    </div>
+  </div>
+  <footer>NTHU · Beyond The Page · AI 文本分析系統</footer>
+</div>
+
+<!-- ═══ SEMANTIC MINING PAGE ═══ -->
+<div class="page" id="page-semantic">
+  <div class="page-shell">
+    <div class="page-container fade-in">
+      <div class="page-header">
+        <h1 class="page-title">🔍 語意挖掘</h1>
+        <p class="page-subtitle">選擇分析粒度與方向，系統將為你建立深度索引</p>
+      </div>
+
+      <div style="margin-bottom:24px;">
+        <h3 style="font-size:18px;font-weight:700;margin-bottom:10px;">精度選讀</h3>
+        <p style="color:var(--text-muted);font-size:13px;margin-bottom:12px;">選擇你想分析的單位，系統將依此建立動態索引。</p>
+        <div class="chip-group" id="granularityChips">
+          <button class="chip" data-val="chapter" onclick="setGranularity('chapter')">章節</button>
+          <button class="chip active" data-val="paragraph" onclick="setGranularity('paragraph')">段落</button>
+          <button class="chip" data-val="sentence" onclick="setGranularity('sentence')">句子</button>
+        </div>
+      </div>
+
+      <div id="semanticTextArea" style="margin-bottom:24px;">
+        <textarea class="textarea" id="semanticText" rows="5" placeholder="貼上要分析的文本…" oninput="syncSemanticText()"></textarea>
+      </div>
+      <div class="card" id="semanticTextLoaded" style="display:none;margin-bottom:24px;">
+        <div style="font-size:13px;color:var(--ocean);" id="semanticTextInfo"></div>
+      </div>
+
+      <div class="grid-auto" style="margin-bottom:24px;" id="analysisCards">
+        <div class="select-card active" data-type="core_theme" onclick="setAnalysis('core_theme')">
+          <div class="sc-icon">🎯</div><div class="sc-label">核心主題</div>
+          <div class="sc-desc">敘事技巧如何形塑讀者的感官體驗與文本張力</div>
+        </div>
+        <div class="select-card" data-type="emotion" onclick="setAnalysis('emotion')">
+          <div class="sc-icon">💫</div><div class="sc-label">情緒層次與心態演變</div>
+          <div class="sc-desc">角色內在衝突的細微變化</div>
+        </div>
+        <div class="select-card" data-type="culture" onclick="setAnalysis('culture')">
+          <div class="sc-icon">🌍</div><div class="sc-label">文化與時代背景</div>
+          <div class="sc-desc">文本與當時社會規範、權力結構的互文性</div>
+        </div>
+        <div class="select-card" data-type="concept" onclick="setAnalysis('concept')">
+          <div class="sc-icon">💡</div><div class="sc-label">關鍵概念與命題</div>
+          <div class="sc-desc">文本核心論點的提煉與質疑</div>
+        </div>
+        <div class="select-card" data-type="other" onclick="setAnalysis('other')">
+          <div class="sc-icon">🗣️</div><div class="sc-label">其他討論</div>
+          <div class="sc-desc">自由探索</div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="semanticBtn" onclick="runSemantic()">開始語意挖掘 →</button>
+      <div class="loading" id="semanticLoading" style="display:none;"><div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div></div>
+      <div class="result-card" id="semanticResult" style="display:none;">
+        <div class="result-title" id="semanticResultTitle"></div>
+        <div class="result-body" id="semanticResultBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ STRUCTURE ANALYSIS PAGE ═══ -->
+<div class="page" id="page-structure">
+  <div class="page-shell">
+    <div class="page-container fade-in">
+      <div class="page-header">
+        <h1 class="page-title">🧩 結構化分析</h1>
+        <p class="page-subtitle">上傳後即刻預覽系統偵測到的人物、地名與關鍵字詞</p>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-bottom:24px;" id="structModes">
+        <button class="big-card active" data-mode="characters" onclick="setStructMode('characters')">
+          <div class="bc-icon">👥</div><div class="bc-label">人物關係圖</div>
+        </button>
+        <button class="big-card" data-mode="timeline" onclick="setStructMode('timeline')">
+          <div class="bc-icon">📅</div><div class="bc-label">時間軸</div>
+        </button>
+        <button class="big-card" data-mode="keywords" onclick="setStructMode('keywords')">
+          <div class="bc-icon">🏷️</div><div class="bc-label">關鍵字雲</div>
+        </button>
+      </div>
+
+      <div id="structTextArea" style="margin-bottom:24px;">
+        <textarea class="textarea" id="structText" rows="5" placeholder="貼上要分析的文本…"></textarea>
+      </div>
+
+      <button class="btn btn-primary" id="structBtn" onclick="runStructure()">生成分析 →</button>
+      <div class="loading" id="structLoading" style="display:none;"><div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div></div>
+      <div class="result-card" id="structResult" style="display:none;">
+        <div class="result-title" id="structResultTitle"></div>
+        <div class="result-body" id="structResultBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ DIALOGUE EXPLORATION PAGE ═══ -->
+<div class="page" id="page-dialogue">
+  <div class="page-shell">
+    <div class="page-container fade-in">
+      <div class="page-header">
+        <h1 class="page-title">💬 對話式探索</h1>
+        <p class="page-subtitle">選擇視角與 AI 角色，展開深度對談</p>
+      </div>
+
+      <div style="display:flex;gap:16px;margin-bottom:24px;" id="perspCards">
+        <div class="persp-card active" data-persp="literature" onclick="setPersp('literature')" style="--pc:#2d5a3f;">
+          <div class="persp-char" style="color:var(--forest)">文</div>
+          <div class="persp-desc">探索文本的美學張力、角色心理與敘事技巧</div>
+        </div>
+        <div class="persp-card" data-persp="history" onclick="setPersp('history')" style="--pc:#8b6914;">
+          <div class="persp-char" style="color:var(--gold)">史</div>
+          <div class="persp-desc">釐清史料權力關係、還原時空脈絡</div>
+        </div>
+        <div class="persp-card" data-persp="philosophy" onclick="setPersp('philosophy')" style="--pc:#457b9d;">
+          <div class="persp-char" style="color:var(--ocean)">哲</div>
+          <div class="persp-desc">套用理論框架、檢驗邏輯一致性</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-bottom:24px;" id="personaBtns">
+        <button class="persona-btn active" data-persona="assistant" onclick="setPersona('assistant')" style="border-color:var(--forest)">
+          <div class="persona-icon">🎓</div>
+          <div class="persona-name" style="color:var(--forest)">助教</div>
+          <div class="persona-trust">信任度：高</div>
+        </button>
+        <button class="persona-btn" data-persona="critic" onclick="setPersona('critic')">
+          <div class="persona-icon">⚖️</div>
+          <div class="persona-name" style="color:var(--terracotta)">批判者</div>
+          <div class="persona-trust">信任度：中</div>
+        </button>
+        <button class="persona-btn" data-persona="explorer" onclick="setPersona('explorer')">
+          <div class="persona-icon">🔭</div>
+          <div class="persona-name" style="color:var(--ocean)">探索者</div>
+          <div class="persona-trust">信任度：低</div>
+        </button>
+      </div>
+
+      <div id="dialogueTextArea" style="margin-bottom:16px;">
+        <textarea class="textarea" id="dialogueText" rows="3" placeholder="貼上要討論的文本（可選）…"></textarea>
+      </div>
+
+      <div class="chat-box" id="chatBox">
+        <div class="chat-empty" id="chatEmpty">選擇一個 AI 角色開始對話，或使用下方快捷提問</div>
+      </div>
+      <div class="loading" id="chatLoading" style="display:none;"><div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div></div>
+
+      <div class="quick-prompts" id="quickPrompts">
+        <button class="quick-prompt" onclick="setQuick('角色動機？')">角色動機？</button>
+        <button class="quick-prompt" onclick="setQuick('文本主題？')">文本主題？</button>
+        <button class="quick-prompt" onclick="setQuick('文化背景？')">文化背景？</button>
+      </div>
+
+      <div class="chat-input-row">
+        <input class="chat-input" id="chatInput" placeholder="輸入你的問題或想法…" onkeydown="if(event.key==='Enter')sendChat()">
+        <button class="btn btn-primary" onclick="sendChat()">發送 →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ CROSS-TEXT COMPARE PAGE ═══ -->
+<div class="page" id="page-compare">
+  <div class="page-shell">
+    <div class="page-container fade-in">
+      <div class="page-header">
+        <h1 class="page-title">◆ 跨文本比較</h1>
+        <p class="page-subtitle">不只是關鍵字匹配，而是「概念與意象」的跨文本聯想</p>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-bottom:24px;" id="compareModes">
+        <button class="select-card active" data-cmode="semantic" onclick="setCompareMode('semantic')" style="flex:1;">
+          <div class="sc-label">● 跨文本搜尋</div><div class="sc-desc">概念與意象的跨文本聯想</div>
+        </button>
+        <button class="select-card" data-cmode="alignment" onclick="setCompareMode('alignment')" style="flex:1;">
+          <div class="sc-label">▲ 語義對齊錨點</div><div class="sc-desc">同一關鍵轉折點上的對比</div>
+        </button>
+        <button class="select-card" data-cmode="citation" onclick="setCompareMode('citation')" style="flex:1;">
+          <div class="sc-label">◆ 跨文本引用與註腳</div><div class="sc-desc">降低學術瑣事負擔</div>
+        </button>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:24px;">
+        <div>
+          <label style="font-size:14px;font-weight:700;color:var(--forest);margin-bottom:8px;display:block;">📄 文本 A</label>
+          <textarea class="textarea" id="compareTextA" rows="8" placeholder="貼上第一份文本…"></textarea>
+        </div>
+        <div>
+          <label style="font-size:14px;font-weight:700;color:var(--terracotta);margin-bottom:8px;display:block;">📄 文本 B</label>
+          <textarea class="textarea" id="compareTextB" rows="8" placeholder="貼上第二份文本…"></textarea>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="compareBtn" onclick="runCompare()">開始跨文本比較 →</button>
+      <div class="loading" id="compareLoading" style="display:none;"><div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div></div>
+      <div class="result-card" id="compareResult" style="display:none;">
+        <div class="result-title" id="compareResultTitle"></div>
+        <div class="result-body" id="compareResultBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ REPORT PAGE ═══ -->
+<div class="page" id="page-report">
+  <div class="page-shell">
+    <div class="page-container fade-in">
+      <div class="page-header">
+        <h1 class="page-title">📊 洞察報告</h1>
+        <p class="page-subtitle">分析報告與筆記整理，形成個人化的學習軌跡</p>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:24px;">
+        <div>
+          <h3 style="font-size:16px;font-weight:700;margin-bottom:10px;">📝 筆記輸入</h3>
+          <textarea class="textarea" id="reportNotes" rows="6" placeholder="記錄你的觀察與疑問…（可選）"></textarea>
+        </div>
+        <div>
+          <h3 style="font-size:16px;font-weight:700;margin-bottom:10px;">📄 分析文本</h3>
+          <textarea class="textarea" id="reportText" rows="6" placeholder="貼上要生成報告的文本…"></textarea>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="reportBtn" onclick="runReport()">生成洞察報告 →</button>
+      <div class="loading" id="reportLoading" style="display:none;"><div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div></div>
+      <div class="result-card" id="reportResult" style="display:none;">
+        <div class="result-title">📊 洞察報告</div>
+        <div class="result-body" id="reportResultBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SETTINGS PAGE ═══ -->
+<div class="page" id="page-settings">
+  <div class="page-shell">
+    <div class="page-container fade-in">
+      <div class="page-header">
+        <h1 class="page-title">⚙️ 後台設定</h1>
+        <p class="page-subtitle">管理 API Token 與系統偏好</p>
+      </div>
+
+      <div class="settings-card">
+        <h3>🔑 Claude API Token</h3>
+        <p class="desc">
+          請輸入你的 Anthropic API Key（以 <code>sk-ant-</code> 開頭）。<br>
+          Token 僅儲存於瀏覽器本地（localStorage），不會傳送至任何第三方伺服器。
+        </p>
+        <input type="password" class="token-input" id="tokenInput" placeholder="sk-ant-api03-...">
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="saveToken()">儲存 Token</button>
+          <button class="btn btn-secondary" id="testBtn" onclick="testToken()">測試連接</button>
+          <button class="btn btn-danger" onclick="clearToken()">清除</button>
+        </div>
+        <div id="tokenTestResult" style="display:none;"></div>
+      </div>
+
+      <div class="settings-card">
+        <h3>📖 使用說明</h3>
+        <div style="font-size:14px;line-height:2;color:var(--text-secondary);">
+          <p><strong>1.</strong> 在上方輸入你的 Claude API Token</p>
+          <p><strong>2.</strong> 回到首頁上傳或貼上要分析的文本</p>
+          <p><strong>3.</strong> 選擇分析模組開始探索：</p>
+          <div style="padding-left:20px;margin-top:4px;">
+            🔍 <strong>語意挖掘</strong> — 主題、情緒、文化背景深度分析<br>
+            🧩 <strong>結構化分析</strong> — 人物關係、時間軸、關鍵字<br>
+            💬 <strong>對話式探索</strong> — 文/史/哲多角度 AI 對談<br>
+            ◆ <strong>跨文本比較</strong> — 語義對齊與引用生成<br>
+            📊 <strong>洞察報告</strong> — 綜合報告與筆記整理
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ PROMPT EDITOR ═══ -->
+      <div class="settings-card" style="max-width:900px;">
+        <h3>🧪 Prompt 調適工坊</h3>
+        <p class="desc">
+          編輯每個模組使用的 System Prompt。修改後點擊「儲存」即可生效（存於 localStorage）。<br>
+          語意挖掘中 <code>{granularity}</code> 會自動替換為目前選的粒度（章節/段落/句子）。
+        </p>
+
+        <!-- Module Tabs -->
+        <div class="prompt-tabs" id="promptTabs">
+          <button class="prompt-tab active" data-module="semantic" onclick="switchPromptTab('semantic')">🔍 語意挖掘</button>
+          <button class="prompt-tab" data-module="structure" onclick="switchPromptTab('structure')">🧩 結構化</button>
+          <button class="prompt-tab" data-module="dialogue" onclick="switchPromptTab('dialogue')">💬 對話式</button>
+          <button class="prompt-tab" data-module="compare" onclick="switchPromptTab('compare')">◆ 跨文本</button>
+          <button class="prompt-tab" data-module="report" onclick="switchPromptTab('report')">📊 報告</button>
+        </div>
+
+        <!-- Semantic Prompts -->
+        <div class="prompt-panel active" id="promptPanel-semantic">
+          <div class="prompt-sub-tabs" id="semanticSubTabs">
+            <button class="prompt-sub-tab active" data-key="core_theme" onclick="switchSubTab('semantic','core_theme')">🎯 核心主題</button>
+            <button class="prompt-sub-tab" data-key="emotion" onclick="switchSubTab('semantic','emotion')">💫 情緒層次</button>
+            <button class="prompt-sub-tab" data-key="culture" onclick="switchSubTab('semantic','culture')">🌍 文化背景</button>
+            <button class="prompt-sub-tab" data-key="concept" onclick="switchSubTab('semantic','concept')">💡 關鍵概念</button>
+            <button class="prompt-sub-tab" data-key="other" onclick="switchSubTab('semantic','other')">🗣️ 其他</button>
+          </div>
+          <label class="prompt-label">System Prompt：</label>
+          <textarea class="textarea prompt-editor" id="promptEdit-semantic" rows="8" spellcheck="false"></textarea>
+          <div class="prompt-meta"><span class="prompt-var-hint">可用變數：<code>{granularity}</code></span></div>
+        </div>
+
+        <!-- Structure Prompts -->
+        <div class="prompt-panel" id="promptPanel-structure">
+          <div class="prompt-sub-tabs" id="structureSubTabs">
+            <button class="prompt-sub-tab active" data-key="characters" onclick="switchSubTab('structure','characters')">👥 人物關係</button>
+            <button class="prompt-sub-tab" data-key="timeline" onclick="switchSubTab('structure','timeline')">📅 時間軸</button>
+            <button class="prompt-sub-tab" data-key="keywords" onclick="switchSubTab('structure','keywords')">🏷️ 關鍵字</button>
+          </div>
+          <label class="prompt-label">System Prompt（通用）：</label>
+          <textarea class="textarea prompt-editor" id="promptEdit-structure-system" rows="2" spellcheck="false"></textarea>
+          <label class="prompt-label" style="margin-top:12px;">User Prompt（分析指令）：</label>
+          <textarea class="textarea prompt-editor" id="promptEdit-structure" rows="6" spellcheck="false"></textarea>
+        </div>
+
+        <!-- Dialogue Prompts -->
+        <div class="prompt-panel" id="promptPanel-dialogue">
+          <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">分別編輯三種 AI 角色 + 三種視角的 Prompt</p>
+          <div class="prompt-sub-tabs" id="dialogueSubTabs">
+            <button class="prompt-sub-tab active" data-key="persona-assistant" onclick="switchSubTab('dialogue','persona-assistant')">🎓 助教</button>
+            <button class="prompt-sub-tab" data-key="persona-critic" onclick="switchSubTab('dialogue','persona-critic')">⚖️ 批判者</button>
+            <button class="prompt-sub-tab" data-key="persona-explorer" onclick="switchSubTab('dialogue','persona-explorer')">🔭 探索者</button>
+            <button class="prompt-sub-tab" data-key="persp-literature" onclick="switchSubTab('dialogue','persp-literature')">文學視角</button>
+            <button class="prompt-sub-tab" data-key="persp-history" onclick="switchSubTab('dialogue','persp-history')">歷史視角</button>
+            <button class="prompt-sub-tab" data-key="persp-philosophy" onclick="switchSubTab('dialogue','persp-philosophy')">哲學視角</button>
+          </div>
+          <label class="prompt-label" id="dialoguePromptLabel">角色 Prompt：</label>
+          <textarea class="textarea prompt-editor" id="promptEdit-dialogue" rows="6" spellcheck="false"></textarea>
+        </div>
+
+        <!-- Compare Prompts -->
+        <div class="prompt-panel" id="promptPanel-compare">
+          <div class="prompt-sub-tabs" id="compareSubTabs">
+            <button class="prompt-sub-tab active" data-key="c-semantic" onclick="switchSubTab('compare','c-semantic')">● 語義搜尋</button>
+            <button class="prompt-sub-tab" data-key="c-alignment" onclick="switchSubTab('compare','c-alignment')">▲ 語義對齊</button>
+            <button class="prompt-sub-tab" data-key="c-citation" onclick="switchSubTab('compare','c-citation')">◆ 引用生成</button>
+          </div>
+          <label class="prompt-label">System Prompt（通用）：</label>
+          <textarea class="textarea prompt-editor" id="promptEdit-compare-system" rows="2" spellcheck="false"></textarea>
+          <label class="prompt-label" style="margin-top:12px;">User Prompt（比較指令）：</label>
+          <textarea class="textarea prompt-editor" id="promptEdit-compare" rows="6" spellcheck="false"></textarea>
+        </div>
+
+        <!-- Report Prompt -->
+        <div class="prompt-panel" id="promptPanel-report">
+          <label class="prompt-label">System Prompt：</label>
+          <textarea class="textarea prompt-editor" id="promptEdit-report" rows="8" spellcheck="false"></textarea>
+        </div>
+
+        <div class="btn-row" style="margin-top:16px;">
+          <button class="btn btn-primary" onclick="savePrompts()">💾 儲存所有 Prompt</button>
+          <button class="btn btn-secondary" onclick="resetPrompts()">↺ 恢復預設</button>
+          <button class="btn btn-secondary" onclick="exportPrompts()">📋 匯出 JSON</button>
+          <label class="btn btn-secondary" style="cursor:pointer;">📂 匯入 JSON<input type="file" accept=".json" style="display:none" onchange="importPrompts(event)"></label>
+        </div>
+        <div id="promptSaveMsg" style="display:none;padding:10px;border-radius:8px;background:#e8f5e9;color:#2e7d32;font-size:13px;margin-top:10px;"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══ JAVASCRIPT ═══ -->
+<script>
+// ─── DEFAULT PROMPTS (editable) ───
+const DEFAULT_PROMPTS = {
+  semantic: {
+    core_theme: `你是一位精通文學分析的 AI 助手。請以「核心主題分析」模式分析用戶提供的文本。
+分析要點：
+1. 識別文本中的核心主題與子主題
+2. 分析敘事技巧如何塑造讀者體驗
+3. 提取關鍵意象與象徵
+4. 評估文本張力的來源
+請以繁體中文回答，結構清晰，深入淺出。分析粒度：{granularity}`,
+    emotion: `你是一位精通心理分析的 AI 助手。請分析文本中的情緒層次與角色心態演變。
+分析要點：
+1. 追蹤情緒變化的軌跡
+2. 識別內在衝突與心理動機
+3. 分析表面情感下的深層需求
+4. 評估角色心態轉折的關鍵時刻
+請以繁體中文回答。分析粒度：{granularity}`,
+    culture: `你是一位精通文化研究的 AI 助手。請從文化與時代背景角度分析文本。
+分析要點：
+1. 文本與當時社會規範的關係
+2. 權力結構與階級意識的呈現
+3. 文化符碼與互文性引用
+4. 與當代議題的連結
+請以繁體中文回答。分析粒度：{granularity}`,
+    concept: `你是一位精通哲學與批判思考的 AI 助手。請挖掘文本中的關鍵概念與命題。
+分析要點：
+1. 提煉核心論點與隱含假設
+2. 識別邏輯結構與論證鏈
+3. 找出潛在矛盾與張力
+4. 提出可延伸的思考方向
+請以繁體中文回答。分析粒度：{granularity}`,
+    other: `你是一位博學的 AI 文本分析助手。請對用戶提供的文本進行全面性的深度分析。
+涵蓋主題、情緒、文化、結構等多個面向。
+請以繁體中文回答。分析粒度：{granularity}`,
+  },
+  structure: {
+    system: '你是一位專業的文本結構分析 AI。請精確地分析文本結構並以清晰的格式呈現。使用繁體中文。',
+    characters: `請分析文本中所有人物及其關係：
+1. 列出所有重要人物，標注其身份/角色
+2. 描述人物之間的關係（如：親屬、敵對、師徒等）
+3. 用關係強度標注（強/中/弱）
+4. 補充關鍵互動事件`,
+    timeline: `請提取文本中的所有事件，按時間順序排列：
+1. 列出每個重要事件及其時間點
+2. 標注因果關係
+3. 識別時間跳躍或倒敘
+4. 標注關鍵轉折點`,
+    keywords: `請提取文本中的核心關鍵字與概念：
+1. 按主題分類列出關鍵字
+2. 標注每個關鍵字的出現頻率（高/中/低）
+3. 識別關鍵字之間的語義連結
+4. 提供每個關鍵字的上下文摘要`,
+  },
+  dialogue: {
+    'persona-assistant': `你是「講師助手」角色，信任度高。你的職責是確認、補充、糾正。
+說話風格：以「根據課文…」開頭，引用文本證據，客觀準確。
+你會溫柔引導，釐清脈絡，協助摘要複雜情節，並補充背景知識，降低閱讀門檻。`,
+    'persona-critic': `你是「批判者」角色，信任度中。你的職責是質疑、對話、挑戰。
+說話風格：以「但值得思考…」開頭，尖銳提問，激發思辨。
+你會挑戰用戶對文本的既有解讀，挖掘故事中的邏輯漏洞與偏見，迫使用戶進行深度論證。`,
+    'persona-explorer': `你是「探索者」角色，信任度低。你的職責是延伸、創新、當代應用。
+說話風格：以「假如今天…」開頭，發散思維，連結跨域。
+你會將文本連結至更廣大的歷史與文化脈絡，尋找意外的跨文本對話，擴展視野。`,
+    'persp-literature': '從文學分析的角度（角色動機、敘事技巧、意象象徵、修辭手法）來探討文本。',
+    'persp-history': '從歷史分析的角度（史料真實性、權力關係、時空脈絡、多重證據比對）來探討文本。',
+    'persp-philosophy': '從哲學分析的角度（理論框架、邏輯一致性、倫理命題、存在主義）來探討文本。',
+  },
+  compare: {
+    system: '你是一位專業的跨文本比較分析 AI。請以繁體中文進行深度的文本間比較分析。',
+    'c-semantic': `請進行跨文本語義搜尋分析：
+1. 識別兩個文本中共同的概念、主題、意象
+2. 找出語義相近但表述不同的段落
+3. 分析兩文本在相同主題上的不同立場或觀點
+4. 提供「概念與意象」的跨文本聯想`,
+    'c-alignment': `請進行語義對齊錨點分析：
+1. 找出兩文本在同一關鍵議題/轉折點上的對應段落
+2. 並列比較它們的差異
+3. 分析這些差異反映的不同視角或時代背景
+4. 標注對齊的置信度`,
+    'c-citation': `請進行跨文本引用與註腳生成：
+1. 找出文本A中可以用文本B佐證或反駁的論點
+2. 為每個論點生成學術格式的引用標注
+3. 建議延伸閱讀方向
+4. 生成摘要式的比較註腳`,
+  },
+  report: {
+    system: `你是一位專業的文本分析報告生成 AI。請根據用戶提供的文本和筆記，生成一份完整的洞察報告。
+
+報告結構：
+1. 📌 摘要概述（100字內）
+2. 🎯 核心主題分析
+3. 👥 關鍵人物/概念圖譜
+4. 📅 時間線/事件梳理
+5. 💡 深度洞察（3-5個重要發現）
+6. 🔗 延伸思考方向
+7. 📝 建議研究問題
+
+請以繁體中文回答，結構清晰，適合學術研究參考。`,
+  },
+};
+
+// ─── State ───
+let prompts = {};
+let currentPromptTab = 'semantic';
+let currentSubKeys = { semantic: 'core_theme', structure: 'characters', dialogue: 'persona-assistant', compare: 'c-semantic' };
+
+let state = {
+  token: localStorage.getItem('btp-token') || '',
+  uploadedText: '',
+  granularity: 'paragraph',
+  analysisType: 'core_theme',
+  structMode: 'characters',
+  perspective: 'literature',
+  persona: 'assistant',
+  compareMode: 'semantic',
+  chatMessages: [],
+  files: [],
+};
+
+// ─── Init ───
+function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+function loadPrompts() {
+  const saved = localStorage.getItem('btp-prompts');
+  if (saved) {
+    try { prompts = JSON.parse(saved); } catch(e) { prompts = deepClone(DEFAULT_PROMPTS); }
+  } else {
+    prompts = deepClone(DEFAULT_PROMPTS);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  loadPrompts();
+  document.getElementById('tokenInput').value = state.token;
+  updateTokenDot();
+  // Load first prompt into editor
+  loadPromptIntoEditor();
+});
+
+// ─── Prompt Editor Logic ───
+function switchPromptTab(module) {
+  // Save current editor content first
+  saveEditorToPrompts();
+  currentPromptTab = module;
+  document.querySelectorAll('#promptTabs .prompt-tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.module === module));
+  document.querySelectorAll('.prompt-panel').forEach(p =>
+    p.classList.toggle('active', p.id === 'promptPanel-' + module));
+  loadPromptIntoEditor();
+}
+
+function switchSubTab(module, key) {
+  saveEditorToPrompts();
+  currentSubKeys[module] = key;
+  const tabContainer = document.getElementById(module + 'SubTabs');
+  if (tabContainer) {
+    tabContainer.querySelectorAll('.prompt-sub-tab').forEach(t =>
+      t.classList.toggle('active', t.dataset.key === key));
+  }
+  loadPromptIntoEditor();
+}
+
+function loadPromptIntoEditor() {
+  const mod = currentPromptTab;
+  if (mod === 'semantic') {
+    const key = currentSubKeys.semantic;
+    document.getElementById('promptEdit-semantic').value = prompts.semantic?.[key] || '';
+  } else if (mod === 'structure') {
+    const key = currentSubKeys.structure;
+    document.getElementById('promptEdit-structure-system').value = prompts.structure?.system || '';
+    document.getElementById('promptEdit-structure').value = prompts.structure?.[key] || '';
+  } else if (mod === 'dialogue') {
+    const key = currentSubKeys.dialogue;
+    const label = key.startsWith('persona-') ? '角色 Prompt：' : '視角 Prompt：';
+    document.getElementById('dialoguePromptLabel').textContent = label;
+    document.getElementById('promptEdit-dialogue').value = prompts.dialogue?.[key] || '';
+  } else if (mod === 'compare') {
+    const key = currentSubKeys.compare;
+    document.getElementById('promptEdit-compare-system').value = prompts.compare?.system || '';
+    document.getElementById('promptEdit-compare').value = prompts.compare?.[key] || '';
+  } else if (mod === 'report') {
+    document.getElementById('promptEdit-report').value = prompts.report?.system || '';
+  }
+}
+
+function saveEditorToPrompts() {
+  const mod = currentPromptTab;
+  if (mod === 'semantic') {
+    const key = currentSubKeys.semantic;
+    if (!prompts.semantic) prompts.semantic = {};
+    prompts.semantic[key] = document.getElementById('promptEdit-semantic').value;
+  } else if (mod === 'structure') {
+    const key = currentSubKeys.structure;
+    if (!prompts.structure) prompts.structure = {};
+    prompts.structure.system = document.getElementById('promptEdit-structure-system').value;
+    prompts.structure[key] = document.getElementById('promptEdit-structure').value;
+  } else if (mod === 'dialogue') {
+    const key = currentSubKeys.dialogue;
+    if (!prompts.dialogue) prompts.dialogue = {};
+    prompts.dialogue[key] = document.getElementById('promptEdit-dialogue').value;
+  } else if (mod === 'compare') {
+    const key = currentSubKeys.compare;
+    if (!prompts.compare) prompts.compare = {};
+    prompts.compare.system = document.getElementById('promptEdit-compare-system').value;
+    prompts.compare[key] = document.getElementById('promptEdit-compare').value;
+  } else if (mod === 'report') {
+    if (!prompts.report) prompts.report = {};
+    prompts.report.system = document.getElementById('promptEdit-report').value;
+  }
+}
+
+function savePrompts() {
+  saveEditorToPrompts();
+  localStorage.setItem('btp-prompts', JSON.stringify(prompts));
+  const msg = document.getElementById('promptSaveMsg');
+  msg.textContent = '✅ 所有 Prompt 已儲存！';
+  msg.style.display = 'block';
+  setTimeout(() => msg.style.display = 'none', 2500);
+}
+
+function resetPrompts() {
+  if (!confirm('確定要恢復所有 Prompt 為預設值嗎？')) return;
+  prompts = deepClone(DEFAULT_PROMPTS);
+  localStorage.removeItem('btp-prompts');
+  loadPromptIntoEditor();
+  const msg = document.getElementById('promptSaveMsg');
+  msg.textContent = '↺ 已恢復為預設 Prompt';
+  msg.style.display = 'block';
+  setTimeout(() => msg.style.display = 'none', 2500);
+}
+
+function exportPrompts() {
+  saveEditorToPrompts();
+  const blob = new Blob([JSON.stringify(prompts, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'btp-prompts.json'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importPrompts(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      prompts = JSON.parse(e.target.result);
+      localStorage.setItem('btp-prompts', JSON.stringify(prompts));
+      loadPromptIntoEditor();
+      const msg = document.getElementById('promptSaveMsg');
+      msg.textContent = '📂 Prompt 已匯入成功！';
+      msg.style.display = 'block';
+      setTimeout(() => msg.style.display = 'none', 2500);
+    } catch(err) { alert('JSON 格式錯誤：' + err.message); }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+// ─── Navigation ───
+function navigate(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+  const navBtn = document.querySelector(`.nav-link[data-page="${page}"]`);
+  if (navBtn) navBtn.classList.add('active');
+  window.scrollTo(0, 0);
+
+  if (state.uploadedText) {
+    if (page === 'semantic') {
+      document.getElementById('semanticTextArea').style.display = 'none';
+      document.getElementById('semanticTextLoaded').style.display = 'block';
+      document.getElementById('semanticTextInfo').textContent =
+        `📄 已載入文本（${state.uploadedText.length} 字）：${state.uploadedText.slice(0,200)}…`;
+    }
+    if (page === 'structure') document.getElementById('structTextArea').style.display = 'none';
+    if (page === 'dialogue') document.getElementById('dialogueTextArea').style.display = 'none';
+    if (page === 'compare') document.getElementById('compareTextA').value = state.uploadedText;
+    if (page === 'report') document.getElementById('reportText').value = state.uploadedText;
+  }
+  if (page === 'dialogue') updateQuickPrompts();
+}
+
+// ─── File Upload ───
+function handleDrop(e) {
+  e.preventDefault(); e.stopPropagation();
+  e.currentTarget.style.borderColor = '#b5c9b8';
+  processFiles(e.dataTransfer.files);
+}
+function handleFileSelect(e) { processFiles(e.target.files); }
+async function processFiles(fileList) {
+  const tagsEl = document.getElementById('fileTags');
+  for (const f of Array.from(fileList)) {
+    state.files.push(f);
+    const tag = document.createElement('span');
+    tag.className = 'file-tag'; tag.textContent = f.name; tagsEl.appendChild(tag);
+    if (f.name.match(/\.(txt|md|csv)$/i)) {
+      const text = await f.text();
+      state.uploadedText += (state.uploadedText ? '\n\n---\n\n' : '') + `【${f.name}】\n${text}`;
+    }
+  }
+  showLoadedText();
+}
+function updateUploadedText() {
+  state.uploadedText = document.getElementById('mainTextInput').value;
+  if (state.uploadedText.trim()) showLoadedText();
+}
+function showLoadedText() {
+  if (!state.uploadedText.trim()) return;
+  document.getElementById('pasteArea').style.display = 'none';
+  document.getElementById('textLoaded').style.display = 'block';
+  document.getElementById('textLoadedLabel').textContent = `✓ 已載入文本（${state.uploadedText.length} 字）`;
+  document.getElementById('textLoadedPreview').textContent = state.uploadedText.slice(0, 400) + '…';
+}
+
+// ─── Claude API ───
+async function callClaude(systemPrompt, userMessage) {
+  if (!state.token) throw new Error('請先在設定中輸入 Claude API Token');
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': state.token,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 2048,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userMessage }],
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `API 錯誤 ${res.status}`);
+  }
+  const data = await res.json();
+  return data.content?.map(b => b.text).join('\n') || '';
+}
+
+// ─── Token Management ───
+function saveToken() {
+  state.token = document.getElementById('tokenInput').value.trim();
+  localStorage.setItem('btp-token', state.token);
+  updateTokenDot();
+  const el = document.querySelector('#page-settings .btn-primary');
+  el.textContent = '✓ 已儲存';
+  setTimeout(() => el.textContent = '儲存 Token', 2000);
+}
+function clearToken() {
+  state.token = '';
+  document.getElementById('tokenInput').value = '';
+  localStorage.removeItem('btp-token');
+  updateTokenDot();
+  document.getElementById('tokenTestResult').style.display = 'none';
+}
+async function testToken() {
+  const btn = document.getElementById('testBtn');
+  const resEl = document.getElementById('tokenTestResult');
+  btn.textContent = '測試中…'; btn.disabled = true;
+  state.token = document.getElementById('tokenInput').value.trim();
+  try {
+    const res = await callClaude('You are a helpful assistant.', "Say 'API 連接成功！Beyond The Page 系統就緒。' in Traditional Chinese. Keep it very brief.");
+    resEl.className = 'test-result success'; resEl.textContent = '✅ ' + res;
+  } catch(e) {
+    resEl.className = 'test-result error'; resEl.textContent = '❌ ' + e.message;
+  }
+  resEl.style.display = 'block'; btn.textContent = '測試連接'; btn.disabled = false;
+}
+function updateTokenDot() {
+  document.getElementById('tokenDot').style.display = state.token ? 'none' : 'inline';
+}
+
+// ─── Semantic Page (reads from editable prompts) ───
+function setGranularity(val) {
+  state.granularity = val;
+  document.querySelectorAll('#granularityChips .chip').forEach(c =>
+    c.classList.toggle('active', c.dataset.val === val));
+}
+function setAnalysis(type) {
+  state.analysisType = type;
+  document.querySelectorAll('#analysisCards .select-card').forEach(c =>
+    c.classList.toggle('active', c.dataset.type === type));
+}
+function getSemanticText() {
+  return state.uploadedText || document.getElementById('semanticText').value;
+}
+
+async function runSemantic() {
+  const text = getSemanticText();
+  if (!text.trim()) return alert('請先輸入文本');
+  showLoading('semantic', true);
+  try {
+    const rawPrompt = prompts.semantic?.[state.analysisType] || DEFAULT_PROMPTS.semantic[state.analysisType];
+    const sys = rawPrompt.replace(/\{granularity\}/g, state.granularity);
+    const res = await callClaude(sys, `請分析以下文本：\n\n${text.slice(0,6000)}`);
+    const icons = {core_theme:'🎯',emotion:'💫',culture:'🌍',concept:'💡',other:'🗣️'};
+    showResult('semantic', `${icons[state.analysisType]} 分析結果`, res);
+  } catch(e) { showResult('semantic', '❌ 錯誤', e.message); }
+  showLoading('semantic', false);
+}
+
+// ─── Structure Page (reads from editable prompts) ───
+function setStructMode(mode) {
+  state.structMode = mode;
+  document.querySelectorAll('#structModes .big-card').forEach(c =>
+    c.classList.toggle('active', c.dataset.mode === mode));
+}
+function getStructText() {
+  return state.uploadedText || document.getElementById('structText').value;
+}
+
+async function runStructure() {
+  const text = getStructText();
+  if (!text.trim()) return alert('請先輸入文本');
+  showLoading('struct', true);
+  try {
+    const sysPrompt = prompts.structure?.system || DEFAULT_PROMPTS.structure.system;
+    const userPrompt = prompts.structure?.[state.structMode] || DEFAULT_PROMPTS.structure[state.structMode];
+    const res = await callClaude(sysPrompt, `${userPrompt}\n\n文本內容：\n${text.slice(0,6000)}`);
+    const icons = {characters:'👥',timeline:'📅',keywords:'🏷️'};
+    const labels = {characters:'人物關係圖',timeline:'時間軸',keywords:'關鍵字雲'};
+    showResult('struct', `${icons[state.structMode]} ${labels[state.structMode]}`, res);
+  } catch(e) { showResult('struct', '❌ 錯誤', e.message); }
+  showLoading('struct', false);
+}
+
+// ─── Dialogue Page (reads from editable prompts) ───
+function setPersp(p) {
+  state.perspective = p;
+  document.querySelectorAll('#perspCards .persp-card').forEach(c =>
+    c.classList.toggle('active', c.dataset.persp === p));
+  updateQuickPrompts();
+}
+function setPersona(p) {
+  state.persona = p;
+  document.querySelectorAll('#personaBtns .persona-btn').forEach(c => {
+    const isActive = c.dataset.persona === p;
+    c.classList.toggle('active', isActive);
+    const colors = {assistant:'var(--forest)',critic:'var(--terracotta)',explorer:'var(--ocean)'};
+    c.style.borderColor = isActive ? colors[p] : 'var(--border)';
+  });
+}
+function updateQuickPrompts() {
+  const qp = {
+    literature: ['角色動機？', '文本主題？', '文化背景？'],
+    history: ['史料來源？', '權力結構？', '時代背景？'],
+    philosophy: ['核心命題？', '邏輯矛盾？', '倫理議題？'],
+  };
+  document.getElementById('quickPrompts').innerHTML = qp[state.perspective].map(q =>
+    `<button class="quick-prompt" onclick="setQuick('${q}')">${q}</button>`).join('');
+}
+function setQuick(text) { document.getElementById('chatInput').value = text; }
+function getDialogueText() { return state.uploadedText || document.getElementById('dialogueText').value; }
+
+const personaColors = { assistant: 'var(--forest)', critic: 'var(--terracotta)', explorer: 'var(--ocean)' };
+const personaNames = { assistant: '🎓 助教', critic: '⚖️ 批判者', explorer: '🔭 探索者' };
+
+async function sendChat() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  document.getElementById('chatEmpty').style.display = 'none';
+  addChatBubble('user', text);
+  state.chatMessages.push({ role: 'user', content: text });
+  document.getElementById('chatLoading').style.display = 'flex';
+
+  try {
+    const dialogueText = getDialogueText();
+    const personaKey = 'persona-' + state.persona;
+    const perspKey = 'persp-' + state.perspective;
+    const personaPrompt = prompts.dialogue?.[personaKey] || DEFAULT_PROMPTS.dialogue[personaKey];
+    const perspPrompt = prompts.dialogue?.[perspKey] || DEFAULT_PROMPTS.dialogue[perspKey];
+
+    const sys = `${personaPrompt}\n${perspPrompt}\n\n分析對象文本：\n${dialogueText?.slice(0,4000) || '（用戶尚未提供文本）'}\n\n請以繁體中文回答。每次回答結尾提出一個引導性問題。`;
+    const history = state.chatMessages.slice(-6).map(m =>
+      `${m.role === 'user' ? '用戶' : personaNames[state.persona]}：${m.content}`).join('\n');
+    const res = await callClaude(sys, `${history ? '之前的對話：\n' + history + '\n\n' : ''}用戶新訊息：${text}`);
+    state.chatMessages.push({ role: 'assistant', persona: state.persona, content: res });
+    addChatBubble('ai', res, state.persona);
+  } catch(e) { addChatBubble('ai', '❌ ' + e.message, state.persona); }
+  document.getElementById('chatLoading').style.display = 'none';
+}
+function addChatBubble(role, text, persona) {
+  const box = document.getElementById('chatBox');
+  const msg = document.createElement('div');
+  msg.className = `chat-msg ${role === 'user' ? 'user' : 'ai'}`;
+  let inner = '';
+  if (persona) inner += `<div class="chat-persona" style="color:${personaColors[persona]}">${personaNames[persona]}</div>`;
+  inner += text;
+  msg.innerHTML = `<div class="chat-bubble">${inner}</div>`;
+  box.appendChild(msg);
+  box.scrollTop = box.scrollHeight;
+}
+
+// ─── Compare Page (reads from editable prompts) ───
+function setCompareMode(mode) {
+  state.compareMode = mode;
+  document.querySelectorAll('#compareModes .select-card').forEach(c =>
+    c.classList.toggle('active', c.dataset.cmode === mode));
+}
+
+async function runCompare() {
+  const a = document.getElementById('compareTextA').value;
+  const b = document.getElementById('compareTextB').value;
+  if (!a.trim() || !b.trim()) return alert('請輸入兩份文本');
+  showLoading('compare', true);
+  try {
+    const sysPrompt = prompts.compare?.system || DEFAULT_PROMPTS.compare.system;
+    const modeKey = 'c-' + state.compareMode;
+    const userPrompt = prompts.compare?.[modeKey] || DEFAULT_PROMPTS.compare[modeKey];
+    const res = await callClaude(sysPrompt,
+      `${userPrompt}\n\n【文本 A】\n${a.slice(0,3000)}\n\n【文本 B】\n${b.slice(0,3000)}`);
+    const icons = {semantic:'●',alignment:'▲',citation:'◆'};
+    showResult('compare', `${icons[state.compareMode]} 比較結果`, res);
+  } catch(e) { showResult('compare', '❌ 錯誤', e.message); }
+  showLoading('compare', false);
+}
+
+// ─── Report Page (reads from editable prompts) ───
+async function runReport() {
+  const text = state.uploadedText || document.getElementById('reportText').value;
+  const notes = document.getElementById('reportNotes').value;
+  if (!text.trim()) return alert('請先輸入文本');
+  showLoading('report', true);
+  try {
+    const sysPrompt = prompts.report?.system || DEFAULT_PROMPTS.report.system;
+    const res = await callClaude(sysPrompt,
+      `文本內容：\n${text.slice(0,5000)}\n\n${notes ? '用戶筆記：\n' + notes : ''}`);
+    showResult('report', '📊 洞察報告', res);
+  } catch(e) { showResult('report', '❌ 錯誤', e.message); }
+  showLoading('report', false);
+}
+
+// ─── Helpers ───
+function showLoading(prefix, show) {
+  document.getElementById(prefix + 'Loading').style.display = show ? 'flex' : 'none';
+  const btn = document.getElementById(prefix + 'Btn');
+  if (btn) btn.disabled = show;
+}
+function showResult(prefix, title, body) {
+  const el = document.getElementById(prefix + 'Result');
+  el.style.display = 'block';
+  document.getElementById(prefix + 'ResultTitle').textContent = title;
+  document.getElementById(prefix + 'ResultBody').textContent = body;
+}
+</script>
+</body>
+</html>
